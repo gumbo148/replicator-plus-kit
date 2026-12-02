@@ -1,0 +1,64 @@
+{
+    "type": "machine",
+    "from": "User",
+    "inherits": "MyMarlin 0.4 nozzle",
+    "is_custom_defined": "0",
+    "name": "MakerBot Replicator+",
+    "printer_settings_id": "MakerBot Replicator+",
+    "version": "2.0.0.0",
+    "gcode_flavor": "marlin2",
+    "printable_area": [
+        "-147.5x-97.5",
+        "147.5x-97.5",
+        "147.5x97.5",
+        "-147.5x97.5"
+    ],
+    "printable_height": "165",
+    "nozzle_diameter": [
+        "0.4"
+    ],
+    "use_relative_e_distances": "1",
+    "use_firmware_retraction": "0",
+    "disable_m73": "1",
+    "emit_machine_limits_to_gcode": "0",
+    "manual_filament_change": "1",
+    "machine_pause_gcode": "M601 ; pause, the printer pauses here",
+    "retraction_length": [
+        "0.5"
+    ],
+    "retraction_speed": [
+        "50"
+    ],
+    "deretraction_speed": [
+        "30"
+    ],
+    "retract_when_changing_layer": [
+        "0"
+    ],
+    "z_hop": [
+        "0"
+    ],
+    "wipe": [
+        "1"
+    ],
+    "thumbnails": "55x40/PNG, 110x80/PNG, 320x200/PNG",
+    "machine_start_gcode": "; Replicator+ via mbotmake: the printer homes, heats and primes itself before running this file\nM104 S[nozzle_temperature_initial_layer] ; extruder temp (stored in the .makerbot file)\nM109 S[nozzle_temperature_initial_layer] ; wait for temp (handled by the printer)\nG92 E0",
+    "machine_end_gcode": "; Replicator+ via mbotmake: the printer handles its own end-of-print moves\nM107 ; fan off\nG92 E0\nG1 E-0.5 F3000 ; small retract, same as MakerBot Print\nM104 S0 ; extruder heater off",
+    "before_layer_change_gcode": ";BEFORE_LAYER_CHANGE\nG92 E0\n;[layer_z]",
+    "layer_change_gcode": ";AFTER_LAYER_CHANGE\n;[layer_z]",
+    "single_extruder_multi_material": "1",
+    "change_filament_gcode": "M600 ; MBCOLOR [next_extruder] - color change, the printer pauses here",
+    "single_extruder_multi_material_priming": "0",
+    "enable_filament_ramming": "0",
+    "cooling_tube_length": "0",
+    "cooling_tube_retraction": "0",
+    "parking_pos_retraction": "0",
+    "extra_loading_move": "0",
+    "purge_in_prime_tower": "1",
+    "machine_load_filament_time": "0",
+    "machine_unload_filament_time": "0",
+    "default_filament_profile": [
+        "Replicator+ PLA"
+    ],
+    "default_print_profile": "Replicator+ 0.20mm Standard"
+}

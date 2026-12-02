@@ -1,0 +1,7 @@
+# This PC's own data
+printer.json
+dashboard/library/
+orca-profile-backup/
+__pycache__/
+*.gcode
+*.makerbot

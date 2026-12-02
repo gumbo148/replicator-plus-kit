@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replicator+</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2228; --muted: #69727d; --line: #e3e6ea;
+    --accent: #2f6fde; --accent-soft: #e6eefc; --good: #1f8a4c; --warn: #b26a00; --warn-soft: #fff4e0;
+    --bad: #c62f2f; --bad-soft: #fdeaea; --track: #e9ecf0; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121417; --card: #1b1e23; --text: #e8eaed; --muted: #9aa3ad; --line: #2b3037;
+      --accent: #6b9dff; --accent-soft: #1e2a40; --good: #4cc27f; --warn: #f0a83a; --warn-soft: #33270f;
+      --bad: #ff6b6b; --bad-soft: #3a1c1c; --track: #2b3037; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px;
+           border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .1px; }
+  header .host { color: var(--muted); font-size: 13px; }
+  .pill { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 13px;
+          padding: 4px 10px; border-radius: 999px; background: var(--track); color: var(--muted); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.ok { color: var(--good); } .pill.bad { color: var(--bad); } .pill.wait { color: var(--warn); }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 40px;
+         display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 14px; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          box-shadow: var(--shadow); padding: 16px 18px; min-width: 0; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted);
+             margin: 0 0 12px; font-weight: 600; }
+  .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .camera { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden;
+            background: #000; display: grid; place-items: center; }
+  .camera img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  [hidden] { display: none !important; }
+  .camera .note { position: absolute; color: #bbb; font-size: 14px; }
+  .camera .age { position: absolute; right: 8px; bottom: 8px; font-size: 12px; color: #fff;
+                 background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 6px; }
+  .state { font-size: 26px; font-weight: 650; margin: 2px 0 2px; }
+  .file { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; min-height: 20px; }
+  .bar { height: 10px; background: var(--track); border-radius: 999px; overflow: hidden; margin: 14px 0 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .6s; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .banner { border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-top: 14px; display: none; }
+  .banner.warn { background: var(--warn-soft); color: var(--warn); display: block; }
+  .banner.bad { background: var(--bad-soft); color: var(--bad); display: block; }
+  .banner.info { background: var(--accent-soft); color: var(--accent); display: block; }
+  .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.danger { color: var(--bad); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .temps { display: flex; gap: 22px; align-items: baseline; }
+  .temps .big { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .temps .small { color: var(--muted); font-size: 14px; }
+  canvas { width: 100%; height: 120px; display: block; margin-top: 10px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent);
+              vertical-align: middle; margin-right: 5px; }
+  .legend i.t { border-top: 2px dashed var(--muted); }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center;
+          color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .drop.disabled { cursor: not-allowed; opacity: .6; }
+  .drop strong { color: var(--text); }
+  .msg { font-size: 14px; margin-top: 10px; min-height: 20px; }
+  .msg.err { color: var(--bad); } .msg.ok { color: var(--good); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th.num { text-align: right; }
+  td.name { overflow-wrap: anywhere; }
+  .tag { font-size: 12px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+  .tag.jam { background: var(--warn-soft); color: var(--warn); }
+  .tag.cx { background: var(--track); color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .zrow { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  .zrow .big { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .zrow .small { color: var(--muted); font-size: 14px; }
+  .zdesc { font-size: 14px; }
+  .zmode { font-size: 13px; margin-top: 6px; padding: 6px 10px; border-radius: 8px;
+           background: var(--track); color: var(--muted); }
+  .zmode.live { background: var(--accent-soft); color: var(--accent); }
+  .zmode.warn { background: var(--warn-soft); color: var(--warn); }
+  .zgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .zcol { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .zhead { font-weight: 600; font-size: 14px; }
+  .zsub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .zbtns { display: flex; flex-direction: column; gap: 6px; }
+  .zbtns button { width: 100%; }
+  button.again { font-size: 13px; padding: 4px 10px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Replicator+</h1>
+  <span class="host" id="host"></span>
+  <span class="pill wait" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>Camera</h2>
+      <div class="camera">
+        <img id="cam" alt="Printer camera" hidden>
+        <span class="note" id="camNote">Waiting for the camera…</span>
+        <span class="age" id="camAge" hidden></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recent prints</h2>
+      <table>
+        <thead><tr><th>File</th><th class="num">Print time</th><th></th><th></th></tr></thead>
+        <tbody id="hist"><tr><td colspan="4" class="hint">Loading from the printer log…</td></tr></tbody>
+      </table>
+      <div class="msg" id="againMsg"></div>
+      <div class="hint">Time spent moving, from the printer's log. Heating and homing aren't included.
+        "Print again" appears when the file is still on this PC (the makerbot folder, or anything sent from this page).</div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Status</h2>
+      <div class="state" id="state">—</div>
+      <div class="file" id="file"></div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="stats">
+        <div class="stat"><div class="k">Progress</div><div class="v" id="pct">—</div></div>
+        <div class="stat"><div class="k">Elapsed</div><div class="v" id="elapsed">—</div></div>
+        <div class="stat"><div class="k" id="remainK">Remaining</div><div class="v" id="remain">—</div></div>
+      </div>
+      <div class="banner" id="banner"></div>
+      <div class="buttons">
+        <button id="pauseBtn" disabled>Pause</button>
+        <button id="resumeBtn" disabled>Resume</button>
+        <button id="dismissBtn" disabled>Clear finished print</button>
+        <button id="cancelBtn" class="danger" disabled>Cancel print</button>
+      </div>
+      <div class="msg" id="actionMsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>Z height · gap between nozzle and plate</h2>
+      <div class="zrow">
+        <div><span class="big" id="zVal">—</span> <span class="small">mm</span></div>
+        <div class="zdesc" id="zDesc">Loading…</div>
+      </div>
+      <div class="zmode" id="zMode"></div>
+      <div class="zgrid">
+        <div class="zcol">
+          <div class="zhead">Nozzle closer to plate</div>
+          <div class="zsub">smaller gap · more squish</div>
+          <div class="zbtns">
+            <button class="zb" data-d="-0.05">Closer 0.05 mm</button>
+            <button class="zb" data-d="-0.01">Closer 0.01 mm</button>
+          </div>
+        </div>
+        <div class="zcol">
+          <div class="zhead">Nozzle farther from plate</div>
+          <div class="zsub">bigger gap · less squish</div>
+          <div class="zbtns">
+            <button class="zb" data-d="0.05">Farther 0.05 mm</button>
+            <button class="zb" data-d="0.01">Farther 0.01 mm</button>
+          </div>
+        </div>
+      </div>
+      <div class="buttons">
+        <button id="zReset">Back to default</button>
+      </div>
+      <div class="msg" id="zMsg"></div>
+      <div class="hint">On the Replicator+ the build plate moves up and down, not the print head. "Closer" raises the plate toward the nozzle; "Farther" lowers it away.
+        First layer see-through, gappy or not sticking: go closer. Rough, ridged, or the nozzle scraping the plate: go farther.</div>
+    </section>
+
+    <section class="card">
+      <h2>Extruder</h2>
+      <div class="temps">
+        <div><span class="big" id="tNow">—</span> <span class="small">°C</span></div>
+        <div class="small">Target <span id="tTarget">—</span></div>
+        <div class="small" id="filament"></div>
+      </div>
+      <canvas id="chart" width="600" height="120"></canvas>
+      <div class="legend"><span><i></i>Nozzle</span><span><i class="t"></i>Target</span><span>Last 15 minutes</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Send to printer</h2>
+      <div class="drop" id="drop">
+        <strong>Drop a .makerbot file here</strong><br>or click to choose one
+        <input type="file" id="fileIn" accept=".makerbot" hidden>
+      </div>
+      <div class="msg" id="sendMsg"></div>
+      <div class="hint">The printer asks someone at the printer to confirm the build plate is clear before it starts.</div>
+    </section>
+  </div>
+</main>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const STEPS = {
+  initializing: "Starting", initial_heating: "Heating", final_heating: "Heating",
+  clear_build_plate: "Waiting for plate check", homing: "Homing", position_found: "Homing",
+  preheating_resuming: "Reheating", printing: "Printing", suspending: "Pausing", suspended: "Paused",
+  cleaning_up: "Finishing", end_sequence: "Finishing", completed: "Finished", failed: "Failed", cancelling: "Cancelling",
+  cancelled: "Cancelled", error_step: "Error", transfer: "Receiving file", done: "Done",
+  loading_filament: "Loading filament", unloading_filament: "Unloading filament",
+  preheating_loading: "Heating to load", preheating_unloading: "Heating to unload",
+};
+const ERRORS = { 81: "Filament jam warning (code 81). The printer usually backs off and retries on its own." };
+let lastProc = null, lastStep = null, printerBusy = true;
+
+async function reprint(name, btn) {
+  const msg = $("againMsg");
+  if (printerBusy) { msg.className = "msg err"; msg.textContent = "The printer is busy or not connected."; return; }
+  if (!confirm(`Print ${name.replace(/\.makerbot$/, "")} again? Make sure the build plate is clear. The printer will heat up and start.`)) return;
+  btn.dataset.sending = "1"; btn.disabled = true;
+  msg.className = "msg"; msg.textContent = "Sending to the printer… (up to a minute if the printer add-on has to start)";
+  try {
+    const d = await post("/api/reprint", JSON.stringify({ name }), { "Content-Type": "application/json" });
+    msg.className = "msg ok"; msg.textContent = d.message || "Sent.";
+  } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+  delete btn.dataset.sending;
+}
+
+function fmtTime(s) {
+  if (s == null || !isFinite(s) || s < 0) return "—";
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}:${String(sec).padStart(2, "0")}`;
+}
+function niceStep(step) { return STEPS[step] || (step || "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()); }
+
+async function post(url, body, headers = {}) {
+  const r = await fetch(url, { method: "POST", body,
+    headers: Object.assign({ "X-Dashboard-Token": TOKEN }, headers) });
+  let data = {}; try { data = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+
+async function action(name, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  $("actionMsg").className = "msg"; $("actionMsg").textContent = "Sending…";
+  try {
+    const d = await post("/api/action", JSON.stringify({ action: name }), { "Content-Type": "application/json" });
+    $("actionMsg").className = "msg ok"; $("actionMsg").textContent = d.message || "Done.";
+  } catch (e) { $("actionMsg").className = "msg err"; $("actionMsg").textContent = e.message; }
+  setTimeout(() => { if ($("actionMsg").className !== "msg err") $("actionMsg").textContent = ""; }, 5000);
+}
+$("pauseBtn").onclick = () => action("pause");
+$("resumeBtn").onclick = () => action("resume");
+$("dismissBtn").onclick = () => action("dismiss");
+$("cancelBtn").onclick = () => action("cancel", "Cancel the current print? This can't be undone.");
+
+function setConn(cls, text) { $("conn").className = "pill " + cls; $("connText").textContent = text; }
+
+function render(s) {
+  $("host").textContent = s.host ? "· " + s.host : "";
+  if (!s.connected) setConn(s.error ? "bad" : "wait", s.error ? "Not connected, retrying" : "Connecting…");
+  else if (!s.info) setConn("wait", "Connected, waiting for status…");
+  else if (s.info_age > 15) setConn("wait", "No update for " + Math.round(s.info_age) + "s");
+  else setConn("ok", "Connected");
+  const info = s.info; if (!info) return;
+
+  const p = info.current_process;
+  const th = ((info.toolheads || {}).extruder || [])[0] || {};
+  const banner = $("banner"); banner.className = "banner"; banner.textContent = "";
+
+  if (!p) {
+    $("state").textContent = "Idle"; $("file").textContent = "Ready for a print.";
+    $("bar").style.width = "0"; $("pct").textContent = "—"; $("elapsed").textContent = "—"; $("remain").textContent = "—";
+  } else {
+    const isPrint = p.name === "PrintProcess";
+    $("state").textContent = isPrint ? niceStep(p.step) : niceStep(p.step) + " · " + p.name.replace("Process", "");
+    $("file").textContent = (p.filename || p.filepath || "").split("/").pop();
+    const pct = p.progress ?? 0;
+    $("bar").style.width = Math.max(0, Math.min(100, pct)) + "%";
+    $("pct").textContent = pct + "%";
+    $("elapsed").textContent = p.step === "printing" || p.elapsed_time ? fmtTime(p.elapsed_time) : "—";
+    // During printing, extrapolate from progress so far: more honest than the printer's own estimate.
+    if (p.step === "printing" && pct >= 5 && p.elapsed_time > 30) {
+      $("remainK").textContent = "Remaining (from progress)";
+      $("remain").textContent = fmtTime(p.elapsed_time * (100 - pct) / pct);
+    } else {
+      $("remainK").textContent = "Remaining (printer's guess)";
+      $("remain").textContent = p.time_remaining ? fmtTime(p.time_remaining) : "—";
+    }
+    if (p.step === "clear_build_plate")
+      { banner.className = "banner info"; banner.textContent = "Waiting for someone at the printer to confirm the build plate is clear."; }
+    else if (p.step === "suspended")
+      { banner.className = "banner warn"; banner.textContent = "Paused. Press Resume here or on the printer."; }
+    else if (p.step === "failed" || p.step === "error_step")
+      { banner.className = "banner bad"; banner.textContent = "The print stopped" + (p.error ? ": " + JSON.stringify(p.error) : "."); }
+    else if (p.step === "completed")
+      { banner.className = "banner info"; banner.textContent = "Finished. Take the print off, then clear it here or on the printer."; }
+  }
+  if (th.error && th.error !== 0 && !banner.textContent) {
+    banner.className = "banner warn";
+    banner.textContent = ERRORS[th.error] || ("Extruder reports error code " + th.error + ".");
+  }
+
+  const step = p && p.step;
+  $("pauseBtn").disabled = step !== "printing";
+  $("resumeBtn").disabled = step !== "suspended";
+  $("dismissBtn").disabled = !["completed", "failed", "error_step"].includes(step);
+  $("cancelBtn").disabled = !p || !p.cancellable || ["completed", "failed", "cancelling", "cancelled", "done"].includes(step);
+  const busy = !!p; $("drop").classList.toggle("disabled", busy || !s.connected);
+  printerBusy = busy || !s.connected;
+  document.querySelectorAll("button.again").forEach(b => { if (!b.dataset.sending) b.disabled = printerBusy; });
+
+  $("tNow").textContent = th.current_temperature ?? "—";
+  $("tTarget").textContent = th.target_temperature ? th.target_temperature + " °C" : "off";
+  $("filament").textContent = th.filament_presence === false ? "No filament detected" : "";
+  drawChart(s.temps || []);
+
+  setZMode(p);
+
+  // Refresh history when a print ends.
+  if (lastProc && !p) loadHistory(true);
+  lastProc = p; lastStep = step;
+}
+
+function drawChart(temps) {
+  const c = $("chart"), dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const span = 15 * 60, pts = temps.filter(t => t[0] >= -span && t[1] != null);
+  const maxT = Math.max(250, ...pts.map(t => Math.max(t[1], t[2] || 0)));
+  const x = ago => (1 + ago / span) * (w - 2) + 1, y = v => h - 4 - (v / maxT) * (h - 10);
+  g.strokeStyle = css.getPropertyValue("--line"); g.lineWidth = 1;
+  [0, 100, 200].forEach(v => { g.beginPath(); g.moveTo(0, y(v)); g.lineTo(w, y(v)); g.stroke(); });
+  g.fillStyle = css.getPropertyValue("--muted"); g.font = "11px system-ui";
+  [100, 200].forEach(v => g.fillText(v + "°", 2, y(v) - 3));
+  if (pts.length < 2) return;
+  g.setLineDash([5, 4]); g.strokeStyle = css.getPropertyValue("--muted"); g.lineWidth = 1.5; g.beginPath();
+  pts.forEach((t, i) => i ? g.lineTo(x(t[0]), y(t[2] || 0)) : g.moveTo(x(t[0]), y(t[2] || 0))); g.stroke();
+  g.setLineDash([]); g.strokeStyle = css.getPropertyValue("--accent"); g.lineWidth = 2; g.beginPath();
+  pts.forEach((t, i) => i ? g.lineTo(x(t[0]), y(t[1])) : g.moveTo(x(t[0]), y(t[1]))); g.stroke();
+}
+
+async function poll() {
+  try { render(await (await fetch("/api/status")).json()); }
+  catch (e) { setConn("bad", "Dashboard server stopped"); }
+  setTimeout(poll, 1500);
+}
+
+// Camera: fetch the next frame only after the previous one arrives, and only while the tab is visible.
+function camLoop() {
+  if (document.hidden) { setTimeout(camLoop, 2000); return; }
+  fetch("/api/camera.jpg?" + Date.now()).then(async r => {
+    if (r.status === 200) {
+      const url = URL.createObjectURL(await r.blob());
+      const img = $("cam"), old = img.src;
+      img.onload = () => { if (old) URL.revokeObjectURL(old); };
+      img.src = url; img.hidden = false; $("camNote").hidden = true;
+      const age = parseFloat(r.headers.get("X-Frame-Age") || "0");
+      $("camAge").hidden = age < 10; $("camAge").textContent = Math.round(age) + "s old";
+    }
+  }).catch(() => {}).finally(() => setTimeout(camLoop, 2000));
+}
+
+async function loadHistory(force) {
+  try {
+    const d = await (await fetch("/api/history")).json();
+    const tb = $("hist");
+    if (!d.rows.length) {
+      tb.innerHTML = `<tr><td colspan="4" class="hint">${d.loading ? "Loading from the printer log…" : (d.error || "No prints in the log yet.")}</td></tr>`;
+    } else {
+      tb.innerHTML = "";
+      d.rows.forEach(r => {
+        const tr = document.createElement("tr");
+        const name = document.createElement("td"); name.className = "name"; name.textContent = r.name.replace(/\.makerbot$/, "");
+        const t = document.createElement("td"); t.className = "num"; t.textContent = r.minutes != null ? r.minutes.toFixed(1) + " min" : "—";
+        const n = document.createElement("td"); n.className = "num";
+        if (r.cancelled) n.innerHTML = '<span class="tag cx">cancelled</span>';
+        else if (r.jams) n.innerHTML = `<span class="tag jam">${r.jams} jam pause${r.jams > 1 ? "s" : ""}</span>`;
+        const a = document.createElement("td"); a.className = "num";
+        if (r.reprint) {
+          const b = document.createElement("button"); b.className = "again"; b.textContent = "Print again";
+          b.disabled = printerBusy;
+          b.onclick = () => reprint(r.name, b);
+          a.append(b);
+        }
+        tr.append(name, t, n, a); tb.append(tr);
+      });
+    }
+    if (d.loading || force) setTimeout(() => loadHistory(false), d.loading ? 3000 : 130000);
+    else setTimeout(() => loadHistory(false), 130000);
+  } catch (e) { setTimeout(() => loadHistory(false), 10000); }
+}
+
+// Upload & print
+const drop = $("drop"), fileIn = $("fileIn");
+drop.onclick = () => { if (!drop.classList.contains("disabled")) fileIn.click(); };
+drop.ondragover = e => { e.preventDefault(); if (!drop.classList.contains("disabled")) drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) send(e.dataTransfer.files[0]); };
+fileIn.onchange = () => { if (fileIn.files[0]) send(fileIn.files[0]); fileIn.value = ""; };
+
+function send(file) {
+  const msg = $("sendMsg");
+  if (drop.classList.contains("disabled")) { msg.className = "msg err"; msg.textContent = "The printer is busy or not connected."; return; }
+  if (!/\.makerbot$/i.test(file.name)) { msg.className = "msg err"; msg.textContent = "Choose a .makerbot file."; return; }
+  if (!confirm(`Print ${file.name}? The printer will heat up and then ask you to confirm the build plate is clear.`)) return;
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/print");
+  xhr.setRequestHeader("X-Dashboard-Token", TOKEN);
+  xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+  xhr.upload.onprogress = e => { if (e.lengthComputable) { msg.className = "msg"; msg.textContent = `Uploading… ${Math.round(e.loaded / e.total * 100)}%`; } };
+  xhr.upload.onload = () => { msg.className = "msg"; msg.textContent = "Copying to the printer and starting…"; };
+  xhr.onload = () => {
+    let d = {}; try { d = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200) { msg.className = "msg ok"; msg.textContent = d.message || "Sent."; }
+    else { msg.className = "msg err"; msg.textContent = d.error || `Failed (${xhr.status})`; }
+  };
+  xhr.onerror = () => { msg.className = "msg err"; msg.textContent = "Couldn't reach the dashboard server."; };
+  xhr.send(file);
+}
+
+// Z height: one saved offset. During a print started with the printer add-on it also moves now.
+let zBusy = false, zDefault = 0.2;
+function showZ(v) {
+  if (v == null) return;
+  const r = Math.round(v * 100) / 100;
+  $("zVal").textContent = (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toFixed(2);
+  $("zDesc").textContent = r > 0 ? `Nozzle ${r.toFixed(2)} mm farther from the plate than calibrated`
+    : r < 0 ? `Nozzle ${Math.abs(r).toFixed(2)} mm closer to the plate than calibrated`
+    : "Nozzle exactly at the calibrated height";
+}
+function setZMode(p) {
+  const m = $("zMode");
+  const printing = p && p.name === "PrintProcess" && ["printing", "suspended"].includes(p.step);
+  if (printing && (p.methods || []).includes("mb_nudge_z")) {
+    m.className = "zmode live"; m.textContent = "Live: each click moves the nozzle within a second or two, and is saved for later prints.";
+  } else if (p && p.name === "PrintProcess" && p.step !== "printing" && p.step !== "suspended" && !["completed", "failed", "cancelled", "done"].includes(p.step)) {
+    m.className = "zmode"; m.textContent = "The print is starting. Live adjustment turns on once it is printing.";
+  } else if (printing) {
+    m.className = "zmode warn"; m.textContent = "This print started without the printer add-on, so changes apply from the next print.";
+  } else {
+    m.className = "zmode"; m.textContent = "Not printing: changes apply when the next print starts. During a print they move the nozzle right away.";
+  }
+}
+async function loadZ() {
+  try {
+    const r = await fetch("/api/zoffset"); const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "failed");
+    zDefault = d.default; showZ(d.offset);
+    const zd = Math.round(zDefault * 100) / 100;
+    $("zReset").textContent = zd ? `Back to ${(zd > 0 ? "+" : "−") + Math.abs(zd).toFixed(2)} (your default)`
+                                 : "Back to 0.00 (as calibrated)";
+  } catch (e) { $("zDesc").textContent = "Couldn't read it yet. Retrying…"; setTimeout(loadZ, 5000); }
+}
+async function changeZ(body) {
+  if (zBusy) return;
+  zBusy = true; document.querySelectorAll(".zb, #zReset").forEach(b => b.disabled = true);
+  const msg = $("zMsg"); msg.className = "msg"; msg.textContent = "Sending…";
+  try {
+    const d = await post("/api/zoffset", JSON.stringify(body), { "Content-Type": "application/json" });
+    showZ(d.offset); msg.className = "msg ok"; msg.textContent = d.message || "Saved.";
+  } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+  zBusy = false; document.querySelectorAll(".zb, #zReset").forEach(b => b.disabled = false);
+}
+document.querySelectorAll(".zb").forEach(b => b.onclick = () => changeZ({ delta: parseFloat(b.dataset.d) }));
+$("zReset").onclick = () => changeZ({ offset: zDefault });
+
+poll(); camLoop(); loadHistory(false); loadZ();
+</script>
+</body>
+</html>

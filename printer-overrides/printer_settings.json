@@ -1,0 +1,25 @@
+{
+    "acceleration": {
+        "rate_mm_per_s_sq": {
+            "x": 800,
+            "y": 800
+        },
+        "max_speed_change_mm_per_s": {
+            "x": 35,
+            "y": 35
+        }
+    },
+    "extruder_profiles": {
+        "mk13": {
+            "materials": {
+                "pla": {
+                    "acceleration": {
+                        "rate_mm_per_s_sq": {
+                            "a": 20.0
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,165 @@
+diff --git a/mbotmake b/mbotmake
+index f7165f3..c4af628 100755
+--- a/mbotmake
++++ b/mbotmake
+@@ -491,6 +491,14 @@ def generateMetajson(temp, vardict, machinetype, extrudertype):
+         case ExtruderType.EXPERIMENTALEXTRUDER:
+             meta = metaJsonExperimentalExtruderPlus(meta)
+ 
++    # Local change: the toolpath comes entirely from OrcaSlicer, so tell the printer
++    # there is no raft or support (MakerBot's template defaults both to on).
++    gaggle = meta['miracle_config']['gaggles']['default']
++    meta['miracle_config']['doRaft'] = False
++    gaggle['doRaft'] = False
++    gaggle['doSupport'] = False
++    meta['preferences']['default']['overrides']['doSupport'] = False
++
+     meta['bounding_box'] = vardict['bounding_box']
+ 
+     meta['total_commands'] = vardict['toolpathfilelength']
+@@ -516,6 +524,13 @@ def generateMetajson(temp, vardict, machinetype, extrudertype):
+ 
+     meta['uuid'] = str(uuid4())
+ 
++    # Local change: color-change pauses for the printer-mod kaiten add-on.
++    if vardict.get('color_change_pauses'):
++        meta['color_change_pauses'] = vardict['color_change_pauses']
++        meta['start_filament'] = vardict.get('start_filament') or 1
++        print('color change pauses:', len(vardict['color_change_pauses']),
++              '- load Filament', meta['start_filament'], 'first')
++
+     with open('{}/meta.json'.format(temp), 'w') as metafile:
+         json.dump(meta, metafile, indent=4)
+ 
+@@ -606,7 +621,9 @@ def createToolpath(filename, temp):
+             'time': 0.0,
+             'toolpathfilelength': 0,
+             'z_transitions': 0,
+-            'extruder_temperature': 0
++            'extruder_temperature': 0,
++            'color_change_pauses': [],
++            'start_filament': None
+         }
+     printeroffset = \
+         {
+@@ -629,6 +646,11 @@ def createToolpath(filename, temp):
+     G91 toggles relative positioning
+     """
+     ignoring = False
++    # Local change: support relative extrusion (M83). OrcaSlicer needs it for the prime tower
++    # used by multi-color prints. The printer's toolpath always uses absolute A, so relative
++    # E moves are added up here. M82 / M83 switch the mode; the default comes from the
++    # slicer's settings block if present.
++    relative_e = any(l.startswith('; use_relative_e_distances = 1') for l in corpus)
+     for linenum, line in enumerate(corpus, start=1):
+ 
+         if (linenum % 100) == 0 or linenum == linenum_last:
+@@ -644,12 +666,44 @@ def createToolpath(filename, temp):
+                 processed += generateCommand('comment', {}, {'comment': f'Layer Section {sec} ({sec})'}, [])
+                 processed += generateCommand('comment', {}, {'comment': 'Material 0'}, [])
+ 
++        comment = line.split(';', 1)[1] if ';' in line else ''
++        if (printersettings['start_filament'] is None and not printersettings['color_change_pauses']
++                and 'MANUAL_TOOL_CHANGE' in comment):
++            # Local change: OrcaSlicer may start a multi-color print with any filament.
++            match = re.search(r'T(\d+)', comment)
++            if match:
++                printersettings['start_filament'] = int(match.group(1)) + 1
+         line = line.split(';', 1)[0]
+         line = [part for part in line.strip().split(' ') if part != '']
+ 
+         if not line:
+             continue
+ 
++        if line[0] in ['M600', 'M601']:
++            # Local change: color change / pause. The printer has no pause command, so we
++            # add a slow, non-extruding 1.5 mm Z lift and list its command index in meta.json
++            # ("color_change_pauses"). The kaiten add-on in printer-mod/ pauses the print
++            # when that command starts. Index = 7 header commands + commands so far.
++            match = re.search(r'MBCOLOR\s+(\d+)', comment)
++            if match:
++                label = 'Filament {}'.format(int(match.group(1)) + 1)
++            elif line[0] == 'M601':
++                label = 'Pause'
++            else:
++                label = 'Next color'
++            printersettings['color_change_pauses'].append({'index': 7 + len(processed),
++                                                           'label': label})
++            base = axis.copy()
++            # 1.5 mm at 0.25 mm/s = 6 s: kaiten's pause routine needs ~2.5 s to stop the motors.
++            lift = dict(base, z=base['z'] + 1.5, feedrate=0.25)
++            processed += generateCommand('move', {'relative': {'a': False, 'x': False, 'y': False, 'z': False}},
++                                         lift, ['Travel Move'])
++            back = dict(base, feedrate=5.0)
++            processed += generateCommand('move', {'relative': {'a': False, 'x': False, 'y': False, 'z': False}},
++                                         back, ['Travel Move'])
++            printersettings['time'] += 6.3
++            continue
++
+         if line[0] in ['G0', 'G1']:
+ 
+             if len(line) == 2 and line[1][0] == 'F':
+@@ -659,7 +713,10 @@ def createToolpath(filename, temp):
+                 prev = axis.copy()
+                 for ax in line[1:]:
+                     if ax[0] == 'E':
+-                        axis['a'] = printeroffset['a'] + float(ax[1:])
++                        if relative_e:
++                            axis['a'] = axis['a'] + float(ax[1:])
++                        else:
++                            axis['a'] = printeroffset['a'] + float(ax[1:])
+                     elif ax[0] == 'X':
+                         axis['x'] = printeroffset['x'] + float(ax[1:])
+                     elif ax[0] == 'Y':
+@@ -694,7 +751,11 @@ def createToolpath(filename, temp):
+ 
+         elif line[0] == 'M82':
+             # E absolute
+-            pass
++            relative_e = False
++
++        elif line[0] == 'M83':
++            # E relative (local change, see above)
++            relative_e = True
+ 
+         elif line[0] == 'G92':
+             for ax in line[1:]:
+@@ -831,8 +892,13 @@ def createToolpath(filename, temp):
+     print(yrel)
+     print('zrel:')
+     print(zrel)
+-    assert -0.15 < xrel < 0.15, xrel
+-    assert -0.15 < yrel < 0.15, yrel
++    # Local change: a purge tower beside the part makes a multi-color print off-center,
++    # so check that everything is on the Replicator+ bed (center origin) instead.
++    # A slicer set to a corner origin still fails this, which is what the check is for.
++    if not (-0.15 < xrel < 0.15 and -0.15 < yrel < 0.15):
++        assert -147.5 <= bbox['x_min'] and bbox['x_max'] <= 147.5, ('off the bed in X', bbox)
++        assert -97.5 <= bbox['y_min'] and bbox['y_max'] <= 97.5, ('off the bed in Y', bbox)
++        print('print is off-center (purge tower?) but on the bed, continuing')
+     #assert  0.95 < zrel < 1.05, zrel
+     assert 0 < bbox['z_min'] < 0.5, bbox['z_min']
+ 
+@@ -899,7 +965,7 @@ def main(argv):
+                 extrudertype = ExtruderType.EXPERIMENTALEXTRUDER
+                 print("ExperimentalExt")
+                 continue
+-            if slicerScript:
++            if slicerScript and getenv('SLIC3R_PP_OUTPUT_NAME'):
+                 output = str(getenv('SLIC3R_PP_OUTPUT_NAME')).replace('.gcode', '.makerbot')
+             else:
+                 output = gcode.replace('.gcode', '.makerbot')
+@@ -918,7 +984,12 @@ def main(argv):
+         print()
+         print('An Error')
+         print(e)
+-        input()
++        if isinstance(e, AssertionError):
++            print('mbotmake: the print must be centered on the plate (use Arrange in OrcaSlicer) '
++                  'and start within 0.5 mm of the bed.')
++        # Local change: exit with an error instead of waiting for Enter,
++        # so OrcaSlicer reports the failure instead of hanging on export.
++        sys.exit(1)
+ 
+ 
+ if __name__ == '__main__':
