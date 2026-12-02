@@ -193,6 +193,10 @@ quick. Two colors on every layer means one swap per layer.
 
 ## Credits and licenses
 
+This kit is free software under the **GNU General Public License v3.0** (see `LICENSE`).
+You may use, change and share it. If you share a changed version, share its source under
+the same license.
+
 - **mbotmake** by charely6, [github.com/charely6/mbotmake](https://github.com/charely6/mbotmake).
   GPL-3.0, see `mbotmake/LICENSE`. This copy has local fixes for OrcaSlicer: relative
   extrusion, color-change pauses, clean error exits, and an on-bed check for prime
